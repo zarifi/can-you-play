@@ -1,0 +1,156 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: Can You Play? PS5 Communication App
+
+Globals:
+  Function:
+    Runtime: nodejs18.x
+    Timeout: 30
+    MemorySize: 256
+    Environment:
+      Variables:
+        AUTHORIZED_CONSOLE_IDS: !Ref AuthorizedConsoleIds
+        UNCLE_WHATSAPP_NUMBER: !Ref UncleWhatsappNumber
+        TWILIO_ACCOUNT_SID: !Ref TwilioAccountSid
+        TWILIO_AUTH_TOKEN: !Ref TwilioAuthToken
+        TWILIO_WHATSAPP_FROM: !Ref TwilioWhatsappFrom
+        DYNAMODB_TABLE_STATE: !Ref StateTable
+        SESSION_REVOKED_IDS: !Ref SessionRevokedIds
+        VOIP_ENABLED: !Ref VoipEnabled
+
+Parameters:
+  AuthorizedConsoleIds:
+    Type: String
+    Description: Comma-separated list of authorized PS5 console IDs
+  UncleWhatsappNumber:
+    Type: String
+    Description: Uncle's WhatsApp number in E.164 format (e.g. whatsapp:+447000000000)
+  TwilioAccountSid:
+    Type: String
+    Description: Twilio Account SID
+  TwilioAuthToken:
+    Type: String
+    Description: Twilio Auth Token
+    NoEcho: true
+  TwilioWhatsappFrom:
+    Type: String
+    Description: Twilio WhatsApp sandbox number (e.g. whatsapp:+14155238886)
+  SessionRevokedIds:
+    Type: String
+    Default: ""
+    Description: Comma-separated list of revoked console IDs (optional)
+  VoipEnabled:
+    Type: String
+    Default: "false"
+    AllowedValues: ["true", "false"]
+    Description: Feature flag for VoIP support
+
+Resources:
+
+  # ── DynamoDB ──────────────────────────────────────────────────────────────
+  StateTable:
+    Type: AWS::DynamoDB::Table
+    Properties:
+      TableName: can-you-play-state
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: pk
+          AttributeType: S
+      KeySchema:
+        - AttributeName: pk
+          KeyType: HASH
+
+  # ── IAM Role (shared, least-privilege) ───────────────────────────────────
+  LambdaExecutionRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: lambda.amazonaws.com
+            Action: sts:AssumeRole
+      ManagedPolicyArns:
+        - arn:aws:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole
+      Policies:
+        - PolicyName: DynamoDBStateAccess
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - Effect: Allow
+                Action:
+                  - dynamodb:GetItem
+                  - dynamodb:PutItem
+                  - dynamodb:UpdateItem
+                Resource: !GetAtt StateTable.Arn
+
+  # ── API Gateway ───────────────────────────────────────────────────────────
+  HttpApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      StageName: "$default"
+      CorsConfiguration:
+        AllowOrigins:
+          - "*"
+        AllowMethods:
+          - GET
+          - POST
+          - OPTIONS
+        AllowHeaders:
+          - Content-Type
+          - X-Console-ID
+
+  # ── Lambda Functions ──────────────────────────────────────────────────────
+  RequestHandler:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: handlers/request.handler
+      CodeUri: ../dist/
+      Role: !GetAtt LambdaExecutionRole.Arn
+      Events:
+        PostRequest:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /api/request
+            Method: POST
+
+  StatusHandler:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: handlers/status.handler
+      CodeUri: ../dist/
+      Role: !GetAtt LambdaExecutionRole.Arn
+      Events:
+        GetStatus:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /api/status
+            Method: GET
+
+  WebhookHandler:
+    Type: AWS::Serverless::Function
+    Properties:
+      Handler: handlers/webhookWhatsapp.handler
+      CodeUri: ../dist/
+      Role: !GetAtt LambdaExecutionRole.Arn
+      Environment:
+        Variables:
+          WEBHOOK_URL: !Sub "https://${HttpApi}.execute-api.${AWS::Region}.amazonaws.com/api/webhook/whatsapp"
+      Events:
+        PostWebhook:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref HttpApi
+            Path: /api/webhook/whatsapp
+            Method: POST
+
+Outputs:
+  ApiEndpoint:
+    Description: HTTP API endpoint URL
+    Value: !Sub "https://${HttpApi}.execute-api.${AWS::Region}.amazonaws.com"
+  StateTableName:
+    Description: DynamoDB state table name
+    Value: !Ref StateTable

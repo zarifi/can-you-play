@@ -1,0 +1,19 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+coverage/
+
+# Local environment files — contain real credentials and PII, never commit these
+.env
+env.json
+
+# AWS SAM build artifacts
+.aws-sam/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+*.swp
+*.swo

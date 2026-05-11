@@ -1,0 +1,236 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+  <title>Can You Play?</title>
+  <style>
+    /* ===== Reset & Base ===== */
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden; /* No scrolling — PS5 full-screen layout */
+    }
+
+    body {
+      background-color: #0d0d1a;
+      color: #e8e8f0;
+      font-family: 'Segoe UI', Arial, sans-serif;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 4vmin;
+      min-height: 100vh;
+      min-height: 100dvh;
+    }
+
+    /* ===== "Can You Play?" Request Button ===== */
+    #btn-request {
+      /* ≥30% of shorter screen dimension using vmin */
+      width: 30vmin;
+      height: 30vmin;
+      min-width: 30vmin;
+      min-height: 30vmin;
+
+      border-radius: 50%;
+      border: none;
+      outline: none;
+
+      background: linear-gradient(145deg, #0070d1, #004fa3);
+      color: #ffffff;
+      font-size: clamp(1rem, 2.5vmin, 2rem);
+      font-weight: 700;
+      letter-spacing: 0.02em;
+      text-align: center;
+      line-height: 1.2;
+      padding: 1vmin;
+
+      cursor: pointer;
+
+      /* Visible focus ring for DualSense controller navigation */
+      box-shadow:
+        0 0 0 0.5vmin rgba(0, 112, 209, 0.4),
+        0 0.8vmin 2.5vmin rgba(0, 0, 0, 0.6);
+
+      transition:
+        background 0.15s ease,
+        box-shadow 0.15s ease,
+        transform 0.1s ease,
+        opacity 0.2s ease;
+
+      /* No hover-only interactions — use :focus and :active instead */
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+    }
+
+    /* Active / pressed state (works with controller select) */
+    #btn-request:active {
+      transform: scale(0.96);
+      box-shadow:
+        0 0 0 0.5vmin rgba(0, 112, 209, 0.6),
+        0 0.3vmin 1vmin rgba(0, 0, 0, 0.6);
+    }
+
+    /* Focus ring for controller navigation (no hover required) */
+    #btn-request:focus-visible {
+      box-shadow:
+        0 0 0 0.6vmin #ffffff,
+        0 0 0 1.2vmin #0070d1,
+        0 0.8vmin 2.5vmin rgba(0, 0, 0, 0.6);
+    }
+
+    /* Disabled state */
+    #btn-request:disabled {
+      background: linear-gradient(145deg, #3a3a4a, #2a2a38);
+      color: #666680;
+      cursor: not-allowed;
+      box-shadow: 0 0.4vmin 1.5vmin rgba(0, 0, 0, 0.4);
+      transform: none;
+      opacity: 0.7;
+    }
+
+    /* ===== Status Light ===== */
+    .status-wrapper {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 1.2vmin;
+    }
+
+    #status-light {
+      width: 5vmin;
+      height: 5vmin;
+      min-width: 24px;
+      min-height: 24px;
+      border-radius: 50%;
+      border: 0.3vmin solid rgba(255, 255, 255, 0.15);
+      transition: background-color 0.4s ease, box-shadow 0.4s ease;
+    }
+
+    /* State: Unknown — grey, no glow */
+    #status-light.state-unknown {
+      background-color: #5a5a6e;
+      box-shadow: 0 0 1vmin rgba(90, 90, 110, 0.4);
+    }
+
+    /* State: Pending — grey with pulsing animation */
+    #status-light.state-pending {
+      background-color: #7a7a90;
+      box-shadow: 0 0 1.5vmin rgba(122, 122, 144, 0.6);
+      animation: pulse-pending 1.4s ease-in-out infinite;
+    }
+
+    @keyframes pulse-pending {
+      0%, 100% {
+        box-shadow: 0 0 1vmin rgba(122, 122, 144, 0.4);
+        opacity: 1;
+      }
+      50% {
+        box-shadow: 0 0 2.5vmin rgba(122, 122, 144, 0.9);
+        opacity: 0.75;
+      }
+    }
+
+    /* State: Affirmative (Available) — green */
+    #status-light.state-affirmative {
+      background-color: #00c853;
+      box-shadow: 0 0 2vmin rgba(0, 200, 83, 0.7);
+    }
+
+    /* State: Negative (Unavailable) — red */
+    #status-light.state-negative {
+      background-color: #e53935;
+      box-shadow: 0 0 2vmin rgba(229, 57, 53, 0.7);
+    }
+
+    #status-label {
+      font-size: clamp(0.7rem, 1.8vmin, 1.1rem);
+      color: #9090a8;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      font-weight: 500;
+    }
+
+    /* ===== Message Container (third element) ===== */
+    #message-container {
+      display: none; /* Hidden by default */
+      max-width: min(80vw, 500px);
+      padding: 2vmin 3vmin;
+      border-radius: 1.5vmin;
+      text-align: center;
+      font-size: clamp(0.85rem, 2vmin, 1.2rem);
+      font-weight: 500;
+      line-height: 1.4;
+      animation: fade-in 0.25s ease;
+    }
+
+    @keyframes fade-in {
+      from { opacity: 0; transform: translateY(1vmin); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+
+    /* Confirmation message style */
+    #message-container.message-confirmation {
+      background-color: rgba(0, 200, 83, 0.15);
+      border: 0.2vmin solid rgba(0, 200, 83, 0.4);
+      color: #66e89a;
+    }
+
+    /* Error message style */
+    #message-container.message-error {
+      background-color: rgba(229, 57, 53, 0.15);
+      border: 0.2vmin solid rgba(229, 57, 53, 0.4);
+      color: #f08080;
+    }
+
+    /* Waiting / in-flight message style */
+    #message-container.message-waiting {
+      background-color: rgba(122, 122, 144, 0.15);
+      border: 0.2vmin solid rgba(122, 122, 144, 0.35);
+      color: #b0b0c8;
+    }
+
+    #message-text {
+      display: block;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- Element 1: "Can You Play?" request button -->
+  <button id="btn-request" type="button">
+    Can You<br>Play?
+  </button>
+
+  <!-- Element 2: Status Light indicator -->
+  <div class="status-wrapper">
+    <div id="status-light" class="state-unknown" role="status" aria-label="Status: Unknown"></div>
+    <span id="status-label">Unknown</span>
+  </div>
+
+  <!-- Element 3 (optional): Confirmation or error message — hidden by default -->
+  <div id="message-container" role="alert" aria-live="polite">
+    <span id="message-text"></span>
+  </div>
+
+  <script>
+    // ===== Configuration =====
+    // Change CONSOLE_ID to match this PS5's authorized console identifier.
+    // Change API_BASE to the API Gateway base URL when deploying (e.g. "https://abc123.execute-api.eu-west-1.amazonaws.com").
+    // Leave API_BASE as "" to use the same origin (useful when served from CloudFront).
+    const CONSOLE_ID = "ps5-console-001";
+    const API_BASE   = "";
+
+    // app.js will be loaded here in task 8.2
+  </script>
+  <script src="app.js"></script>
+
+</body>
+</html>
